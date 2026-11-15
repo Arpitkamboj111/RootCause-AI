@@ -19,6 +19,7 @@ public class SecurityConfig {
 
         private final JwtAuthenticationFilter jwtAuthenticationFilter;
         private final OtlpApiKeyFilter otlpApiKeyFilter;
+        private final InternalApiKeyFilter internalApiKeyFilter;
 
         @Bean
         public SecurityFilterChain securityFilterChain(
@@ -34,15 +35,18 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/login",
                                                                 "/api/v1/auth/register",
                                                                 "/api/v1/telemetry/health",
-                                                                 "/v1/traces")
+                                                                "/v1/traces")
                                                 .permitAll()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(
                                                 otlpApiKeyFilter,
                                                 UsernamePasswordAuthenticationFilter.class)
                                 .addFilterAfter(
+                                                internalApiKeyFilter,
+                                                OtlpApiKeyFilter.class)
+                                .addFilterAfter(
                                                 jwtAuthenticationFilter,
-                                                OtlpApiKeyFilter.class);
+                                                InternalApiKeyFilter.class);
 
                 return http.build();
         }
