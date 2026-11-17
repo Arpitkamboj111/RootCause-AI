@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final InternalApiKeyFilter internalApiKeyFilter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -27,8 +28,11 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .anyRequest().authenticated())
             .addFilterBefore(
+                internalApiKeyFilter,
+                UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(
                 jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class);
+                InternalApiKeyFilter.class);
 
         return http.build();
     }
