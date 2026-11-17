@@ -1,6 +1,7 @@
 
 package com.rooutcauseai.incident_correlation_service.client;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -12,10 +13,19 @@ import jakarta.servlet.http.HttpServletRequest;
 @Configuration
 public class FeignConfig {
 
+    @Value("${internal.api-key}")
+    private String internalApiKey;
+
     @Bean
     public RequestInterceptor requestInterceptor() {
         return requestTemplate -> {
 
+            // Internal service-to-service authentication
+            requestTemplate.header(
+                    "X-INTERNAL-API-KEY",
+                    internalApiKey);
+
+            // Forward user JWT and Cookie when available
             ServletRequestAttributes attributes =
                     (ServletRequestAttributes)
                             RequestContextHolder.getRequestAttributes();
