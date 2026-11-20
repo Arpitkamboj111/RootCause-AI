@@ -9,12 +9,12 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-@Data 
-@AllArgsConstructor 
-@NoArgsConstructor 
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
 public class TelemetryRequest {
 
-     private String serviceName;
+    private String serviceName;
 
     private EventType eventType;
 
@@ -29,5 +29,11 @@ public class TelemetryRequest {
     private String traceId;
 
     private String environment;
+
+    private String errorType;
+
+    private String exceptionMessage;
+
+    private String stackTrace;
 
 }
