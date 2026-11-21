@@ -6,13 +6,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-
 
 import com.rootcauseai.rootcause_common.enums.EventType;
 import com.rootcauseai.rootcause_common.enums.Severity;
@@ -44,47 +44,93 @@ public class OtlpTraceController {
             JsonNode resource = resourceSpan.path("resource");
             JsonNode scopeSpans = resourceSpan.path("scopeSpans");
 
-            String serviceName = getAttribute(resource, "service.name");
+            String serviceName = getAttribute(
+                    resource.path("attributes"), "service.name");
+
             String environment = getAttribute(
-                    resource, "deployment.environment.name");
+                    resource.path("attributes"),
+                    "deployment.environment.name");
 
             if (environment == null) {
-                environment = getAttribute(resource, "deployment.environment");
+                environment = getAttribute(
+                        resource.path("attributes"),
+                        "deployment.environment");
             }
 
             for (JsonNode scopeSpan : scopeSpans) {
 
-                JsonNode spans = scopeSpan.path("spans");
+                for (JsonNode span : scopeSpan.path("spans")) {
 
-                for (JsonNode span : spans) {
+                    JsonNode spanAttributes = span.path("attributes");
 
-                    String traceId = span.path("traceId").asText();
-                    String spanName = span.path("name").asText("unknown-span");
+                    JsonNode exception = findException(span.path("events"));
 
                     String statusCode = span.path("status")
                             .path("code").asText();
 
-                    Severity severity = isError(statusCode)
-                            ? Severity.ERROR
-                            : Severity.INFO;
+                    String httpStatus = getAttribute(
+                            spanAttributes, "http.response.status_code");
 
-                    LocalDateTime eventTimestamp = convertTimestamp(
-                            span.path("startTimeUnixNano").asText());
+                    if (httpStatus == null) {
+                        httpStatus = getAttribute(
+                                spanAttributes, "http.status_code");
+                    }
 
-                    String message = "Span: " + spanName
-                            + " | Span ID: " + span.path("spanId").asText()
-                            + " | Status: " + statusCode;
+                    boolean error = isError(statusCode)
+                            || exception != null
+                            || isHttpError(httpStatus);
+
+                    // Ignore successful spans.
+                    if (!error) {
+                        continue;
+                    }
+
+                    String errorType = exception != null
+                            ? getAttribute(exception.path("attributes"),
+                                    "exception.type")
+                            : null;
+
+                    String exceptionMessage = exception != null
+                            ? getAttribute(exception.path("attributes"),
+                                    "exception.message")
+                            : null;
+
+                    String stackTrace = exception != null
+                            ? getAttribute(exception.path("attributes"),
+                                    "exception.stacktrace")
+                            : null;
+
+                    String spanName = span.path("name").asText("unknown-span");
+
+                    String message = "Error in span: " + spanName;
+
+                    if (exceptionMessage != null) {
+                        message += " | " + exceptionMessage;
+                    }
+
+                    if (httpStatus != null) {
+                        message += " | HTTP Status: " + httpStatus;
+                    }
 
                     TelemetryRequest request = new TelemetryRequest();
 
                     request.setServiceName(
                             serviceName != null ? serviceName : "unknown-service");
-                    request.setEventType(EventType.TRACE);
-                    request.setSeverity(severity);
+
+                    request.setEventType(EventType.ERROR);
+                    request.setSeverity(Severity.ERROR);
                     request.setMessage(message);
+
+                    request.setErrorType(errorType);
+                    request.setExceptionMessage(exceptionMessage);
+                    request.setStackTrace(stackTrace);
+
                     request.setCreatedAt(LocalDateTime.now(ZONE));
-                    request.setEventTimestamp(eventTimestamp);
-                    request.setTraceId(traceId);
+
+                    request.setEventTimestamp(convertTimestamp(
+                            span.path("startTimeUnixNano").asText()));
+
+                    request.setTraceId(span.path("traceId").asText());
                     request.setEnvironment(
                             environment != null ? environment : "unknown");
 
@@ -93,7 +139,7 @@ public class OtlpTraceController {
             }
         }
 
-        // Existing batch API supports a maximum of 500 events.
+        // Send only error events to Telemetry Service.
         for (int i = 0; i < requests.size(); i += 500) {
 
             List<TelemetryRequest> batch = requests.subList(
@@ -103,14 +149,27 @@ public class OtlpTraceController {
         }
 
         return ResponseEntity.accepted().body(
-                java.util.Map.of(
-                        "message", "OTLP traces received successfully",
-                        "receivedSpans", requests.size()));
+                Map.of(
+                        "message", "OTLP error events processed successfully",
+                        "receivedErrors", requests.size()));
     }
 
-    private String getAttribute(JsonNode resource, String key) {
+    private JsonNode findException(JsonNode events) {
 
-        for (JsonNode attribute : resource.path("attributes")) {
+        for (JsonNode event : events) {
+
+            if ("exception".equalsIgnoreCase(
+                    event.path("name").asText())) {
+                return event;
+            }
+        }
+
+        return null;
+    }
+
+    private String getAttribute(JsonNode attributes, String key) {
+
+        for (JsonNode attribute : attributes) {
 
             if (key.equals(attribute.path("key").asText())) {
 
@@ -134,8 +193,17 @@ public class OtlpTraceController {
     }
 
     private boolean isError(String statusCode) {
-        return "2".equals(statusCode)
-                || "STATUS_CODE_ERROR".equals(statusCode);
+        return "2".equals(statusCode);
+    }
+
+    private boolean isHttpError(String statusCode) {
+
+        try {
+            return statusCode != null
+                    && Integer.parseInt(statusCode) >= 400;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private LocalDateTime convertTimestamp(String timestamp) {
@@ -150,7 +218,7 @@ public class OtlpTraceController {
                     .atZone(ZONE)
                     .toLocalDateTime();
 
-        } catch (Exception exception) {
+        } catch (Exception e) {
             return LocalDateTime.now(ZONE);
         }
     }
