@@ -56,6 +56,9 @@ public class TelemetryService {
                                 .createdAt(savedTelemetry.getCreatedAt())
                                 .traceId(savedTelemetry.getTraceId())
                                 .environment(savedTelemetry.getEnvironment())
+                                .errorType(savedTelemetry.getErrorType())
+                                .exceptionMessage(savedTelemetry.getExceptionMessage())
+                                .stackTrace(savedTelemetry.getStackTrace())
                                 .build();
         }
 
@@ -164,6 +167,9 @@ public class TelemetryService {
                                 .eventTimestamp(req.getEventTimestamp())
                                 .traceId(req.getTraceId())
                                 .environment(req.getEnvironment())
+                                .errorType(req.getErrorType())
+                                .exceptionMessage(req.getExceptionMessage())
+                                .stackTrace(req.getStackTrace())
                                 .build();
         }
 
