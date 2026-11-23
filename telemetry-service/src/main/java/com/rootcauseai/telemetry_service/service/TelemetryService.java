@@ -18,6 +18,8 @@ import com.rootcauseai.telemetry_service.client.IncidentCorrelationClient;
 import com.rootcauseai.telemetry_service.dto.TelemetryRequest;
 import com.rootcauseai.telemetry_service.entity.Telemetry;
 import com.rootcauseai.telemetry_service.repository.TelemetryRepository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -29,18 +31,39 @@ public class TelemetryService {
         private final TelemetryRepository telemetryRepository;
         private final IncidentCorrelationClient incidentCorrelationClient;
 
+        @Transactional
         public TelemetryResponse events(TelemetryRequest req) {
 
                 Telemetry savedTelemetry = telemetryRepository.save(toEntity(req));
-                try {
-                        incidentCorrelationClient.processTelemetryEvent(
-                                        savedTelemetry.getId());
-                } catch (Exception e) {
-                        System.err.println(
-                                        "Incident correlation failed for telemetry event ID: "
-                                                        + savedTelemetry.getId()
-                                                        + ". Error: " + e.getMessage());
+
+                boolean isError = savedTelemetry.getEventType() == EventType.ERROR
+                                || savedTelemetry.getSeverity() == Severity.ERROR
+                                || savedTelemetry.getSeverity() == Severity.CRITICAL;
+
+                if (isError) {
+
+                        Long eventId = savedTelemetry.getId();
+
+                        TransactionSynchronizationManager.registerSynchronization(
+                                        new TransactionSynchronization() {
+
+                                                @Override
+                                                public void afterCommit() {
+
+                                                        try {
+                                                                incidentCorrelationClient
+                                                                                .processTelemetryEvent(eventId);
+
+                                                        } catch (Exception e) {
+                                                                System.err.println(
+                                                                                "Incident correlation failed for event ID: "
+                                                                                                + eventId + ". Error: "
+                                                                                                + e.getMessage());
+                                                        }
+                                                }
+                                        });
                 }
+
                 return mapToResponse(savedTelemetry);
         }
 
@@ -82,17 +105,34 @@ public class TelemetryService {
 
                 List<Telemetry> savedEvents = telemetryRepository.saveAll(entities);
 
-                for (Telemetry event : savedEvents) {
-                        try {
-                                incidentCorrelationClient.processTelemetryEvent(
-                                                event.getId());
-                        } catch (Exception e) {
-                                System.err.println(
-                                                "Incident correlation failed for event ID: "
-                                                                + event.getId()
-                                                                + ". Error: " + e.getMessage());
-                        }
-                }
+                List<Long> errorEventIds = savedEvents.stream()
+                                .filter(event -> event.getEventType() == EventType.ERROR
+                                                || event.getSeverity() == Severity.ERROR
+                                                || event.getSeverity() == Severity.CRITICAL)
+                                .map(Telemetry::getId)
+                                .toList();
+
+                TransactionSynchronizationManager.registerSynchronization(
+                                new TransactionSynchronization() {
+
+                                        @Override
+                                        public void afterCommit() {
+
+                                                for (Long eventId : errorEventIds) {
+
+                                                        try {
+                                                                incidentCorrelationClient
+                                                                                .processTelemetryEvent(eventId);
+
+                                                        } catch (Exception e) {
+                                                                System.err.println(
+                                                                                "Incident correlation failed for event ID: "
+                                                                                                + eventId + ". Error: "
+                                                                                                + e.getMessage());
+                                                        }
+                                                }
+                                        }
+                                });
 
                 return savedEvents.stream()
                                 .map(this::mapToResponse)
