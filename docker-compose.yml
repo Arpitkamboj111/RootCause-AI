@@ -85,6 +85,26 @@ services:
     networks:
       - rootcause-network
 
+
+  # 5. OpenTelemetry Collector
+  otel-collector:
+    image: otel/opentelemetry-collector:0.164.0
+    container_name: rootcause-otel-collector
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    environment:
+      OTLP_API_KEY: ${OTLP_API_KEY}
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      - telemetry-service
+    restart: unless-stopped
+    networks:
+      - rootcause-network
+
+
 # Docker Network
 
 networks:
