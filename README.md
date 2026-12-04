@@ -198,50 +198,7 @@ Make sure the frontend API configuration points to the correct backend API Gatew
 | AI Analysis Service | http://localhost:8093 |
 | OTel Collector | http://localhost:4318 |
 
-### 8. Integrate Your Own Spring Boot Application
 
-After starting RootCause AI, you can connect your own Spring Boot application.
-
-1. Download the OpenTelemetry Java Agent JAR from:
-
-   https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases
-
-2. Configure the Java Agent in your Spring Boot application.
-
-3. Set the service name and OTLP endpoint:
-
-```text
--javaagent:/path/to/opentelemetry-javaagent.jar
--Dotel.service.name=my-springboot-service
--Dotel.exporter.otlp.protocol=http/protobuf
--Dotel.exporter.otlp.endpoint=http://ROOTCAUSE_HOST:4318
-```
-
-4. If both applications run on the same machine, use `localhost:4318`. Otherwise, configure a reachable and secured RootCause AI host address.
-
-5. Restart your Spring Boot application and generate test errors.
-
-6. Open the RootCause AI dashboard to view detected incidents and AI-generated analysis.
-
-If your Spring Boot application runs through Docker Compose, mount the Java Agent JAR into the container and configure the JVM arguments using `JAVA_TOOL_OPTIONS`.
-
-**Note:** Exception messages and stack traces depend on the telemetry emitted by the application. HTTP error status alone does not guarantee complete exception details.
-
-### 9. Stop Services
-
-Stop backend containers:
-
-```bash
-docker compose down
-```
-
-Stop the frontend development server using:
-
-```text
-Ctrl + C
-```
-
-**Important:** Backend and frontend run independently. Start both to use the complete RootCause AI dashboard.
 # Integrating Your Own Spring Boot Project
 
 Once RootCause AI is running, you can integrate your own Spring Boot application to monitor its errors and traces.
@@ -299,6 +256,9 @@ http://localhost:4318
 ```
 
 If RootCause AI is running on another laptop or server, use its reachable network address. Remote connectivity and secure authentication must be configured before sending telemetry.
+
+
+**Important:** Backend and frontend run independently. Start both to use the complete RootCause AI dashboard.
 
 ## Step 3: Start Your Spring Boot Application
 
