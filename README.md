@@ -343,42 +343,6 @@ Restart a service:
 docker compose restart telemetry-service
 ```
 
----
-
-# Security Considerations
-
-- Keep all API keys and database credentials in environment variables.
-- Use HTTPS for remote telemetry transmission.
-- Protect telemetry ingestion endpoints with authentication.
-- Use separate credentials for different projects.
-- Restrict access to internal service endpoints.
-- Avoid exposing PostgreSQL and internal APIs publicly.
-- Do not commit `.env` files or sensitive credentials to GitHub.
-
-# Future Enhancements
-
-- Multi-project and multi-tenant support.
-- Support for multiple programming languages.
-- Advanced incident correlation.
-- Automated incident remediation.
-- Slack and email notifications.
-- Production monitoring and alerting.
-- Historical incident intelligence.
-
-# Contributing
-
-Contributions, suggestions, and improvements are welcome.
-
-1. Fork the repository.
-2. Create a feature branch.
-3. Commit your changes.
-4. Push the branch.
-5. Open a Pull Request.
-
-# License
-
-Add your preferred open-source license here.
-
----
+------
 
 **RootCause AI — Turning application errors into actionable insights.**
