@@ -16,6 +16,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,6 +29,7 @@ import lombok.NoArgsConstructor;
         @Index(name = "idx_telemetry_severity", columnList = "severity"),
         @Index(name = "idx_telemetry_timestamp", columnList = "event_timestamp"),
         @Index(name = "idx_telemetry_trace_id", columnList = "trace_id")
+        , @Index(name="idx_telemetry_tenant_project", columnList="tenant_id, project_id")
 })
 @NoArgsConstructor
 @AllArgsConstructor
@@ -38,6 +40,11 @@ public class Telemetry {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name="tenant_id", nullable=false) 
+    private UUID tenantId;
+    @Column(name="project_id", nullable=false) 
+    private UUID projectId;
 
     @Column(name = "service_name", nullable = false, length = 150)
     private String serviceName;
