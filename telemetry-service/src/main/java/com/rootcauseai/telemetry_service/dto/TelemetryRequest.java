@@ -14,6 +14,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class TelemetryRequest {
 
+    
+    private java.util.UUID tenantId;
+    private java.util.UUID projectId;
+
     private String serviceName;
 
     private EventType eventType;
