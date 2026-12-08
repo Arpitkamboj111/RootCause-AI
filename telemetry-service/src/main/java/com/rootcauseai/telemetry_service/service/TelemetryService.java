@@ -18,11 +18,14 @@ import com.rootcauseai.telemetry_service.client.IncidentCorrelationClient;
 import com.rootcauseai.telemetry_service.dto.TelemetryRequest;
 import com.rootcauseai.telemetry_service.entity.Telemetry;
 import com.rootcauseai.telemetry_service.repository.TelemetryRepository;
+import com.rootcauseai.telemetry_service.repository.ProjectRepository;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import com.rootcauseai.rootcause_common.security.TenantContext;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +33,7 @@ public class TelemetryService {
 
         private final TelemetryRepository telemetryRepository;
         private final IncidentCorrelationClient incidentCorrelationClient;
+        private final ProjectRepository projectRepository;
 
         @Transactional
         public TelemetryResponse events(TelemetryRequest req) {
@@ -71,6 +75,8 @@ public class TelemetryService {
 
                 return TelemetryResponse.builder()
                                 .id(savedTelemetry.getId())
+                                .tenantId(savedTelemetry.getTenantId())
+                                .projectId(savedTelemetry.getProjectId())
                                 .serviceName(savedTelemetry.getServiceName())
                                 .eventType(savedTelemetry.getEventType())
                                 .severity(savedTelemetry.getSeverity())
@@ -141,7 +147,7 @@ public class TelemetryService {
 
         @Transactional
         public TelemetryResponse getById(Long id) {
-                Telemetry telemetry = telemetryRepository.findById(id)
+                Telemetry telemetry = telemetryRepository.findByIdAndTenantIdAndProjectId(id, TenantContext.tenantId(), TenantContext.projectId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
                                                 "Telemetry event not found: " + id));
 
@@ -176,14 +182,14 @@ public class TelemetryService {
 
                 return telemetryRepository.searchEvents(
                                 serviceName, eventType, severity,
-                                fromTime, toTime, pageable)
+                                fromTime, toTime, TenantContext.tenantId(), TenantContext.projectId(), pageable)
                                 .map(this::mapToResponse);
         }
 
         @Transactional
         public List<TelemetryResponse> getByServiceName(String serviceName) {
                 return telemetryRepository
-                                .findByServiceNameOrderByEventTimestampDesc(serviceName)
+                        .findByServiceNameAndTenantIdAndProjectIdOrderByEventTimestampDesc(serviceName, TenantContext.tenantId(), TenantContext.projectId())
                                 .stream()
                                 .map(this::mapToResponse)
                                 .toList();
@@ -192,14 +198,21 @@ public class TelemetryService {
         @Transactional
         public List<TelemetryResponse> getByTraceId(String traceId) {
                 return telemetryRepository
-                                .findByTraceIdOrderByEventTimestampDesc(traceId)
+                        .findByTraceIdAndTenantIdAndProjectIdOrderByEventTimestampDesc(traceId, TenantContext.tenantId(), TenantContext.projectId())
                                 .stream()
                                 .map(this::mapToResponse)
                                 .toList();
         }
 
         private Telemetry toEntity(TelemetryRequest req) {
+                UUID tenantId = TenantContext.tenantId();
+                UUID projectId = TenantContext.projectId();
+                if (tenantId == null || projectId == null) throw new org.springframework.security.access.AccessDeniedException("Project authentication required");
+                if (projectRepository.findByIdAndTenant_Id(projectId, tenantId).filter(p -> "ACTIVE".equals(p.getStatus())).isEmpty())
+                        throw new org.springframework.security.access.AccessDeniedException("Project is inactive or unavailable");
                 return Telemetry.builder()
+                                .tenantId(tenantId)
+                                .projectId(projectId)
                                 .serviceName(req.getServiceName())
                                 .eventType(req.getEventType())
                                 .severity(req.getSeverity())

@@ -2,6 +2,7 @@ package com.rootcauseai.telemetry_service.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +20,10 @@ import com.rootcauseai.telemetry_service.entity.Telemetry;
 @Repository
 public interface TelemetryRepository extends JpaRepository<Telemetry, Long> {
 
+        Optional<Telemetry> findByIdAndTenantIdAndProjectId(Long id, java.util.UUID tenantId, java.util.UUID projectId);
+        List<Telemetry> findByServiceNameAndTenantIdAndProjectIdOrderByEventTimestampDesc(String serviceName, java.util.UUID tenantId, java.util.UUID projectId);
+        List<Telemetry> findByTraceIdAndTenantIdAndProjectIdOrderByEventTimestampDesc(String traceId, java.util.UUID tenantId, java.util.UUID projectId);
+
         List<Telemetry> findByServiceNameOrderByEventTimestampDesc(
                         String serviceName);
 
@@ -28,6 +33,8 @@ public interface TelemetryRepository extends JpaRepository<Telemetry, Long> {
         @Query("""
                         SELECT t FROM Telemetry t
                         WHERE
+                            t.tenantId = :tenantId AND t.projectId = :projectId
+                        AND
                             (CAST(:serviceName AS string) IS NULL
                                 OR t.serviceName = :serviceName)
                         AND
@@ -49,6 +56,8 @@ public interface TelemetryRepository extends JpaRepository<Telemetry, Long> {
                         @Param("severity") Severity severity,
                         @Param("fromTime") LocalDateTime fromTime,
                         @Param("toTime") LocalDateTime toTime,
+                        @Param("tenantId") java.util.UUID tenantId,
+                        @Param("projectId") java.util.UUID projectId,
                         Pageable pageable);
 
 }
