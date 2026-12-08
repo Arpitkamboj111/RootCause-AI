@@ -13,4 +13,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     Optional<Project> findByIdAndTenant_Id(UUID id, UUID tenantId);
 
     List<Project> findByStatus(String status);
+
+    Optional<Project> findByApiKeyPrefixAndStatus(
+            String apiKeyPrefix, String status);
 }

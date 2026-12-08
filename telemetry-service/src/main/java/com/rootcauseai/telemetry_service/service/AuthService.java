@@ -78,9 +78,18 @@ public class AuthService {
         String slug = baseSlug + "-" + java.util.UUID.randomUUID().toString().substring(0, 8);
         Tenant tenant = tenantRepository
                 .save(Tenant.builder().name(request.getUsername() + " Workspace").slug(slug).build());
-        String rawKey = "rcp_" + Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
-        Project project = projectRepository.save(Project.builder().tenant(tenant).name("Default Project")
-                .apiKeyHash(passwordEncoder.encode(rawKey)).build());
+        String rawKey = "rcp_" + Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(randomBytes());
+
+        String apiKeyPrefix = rawKey.substring(0, 12);
+        Project project = projectRepository.save(
+                Project.builder()
+                        .tenant(tenant)
+                        .name("Default Project")
+                        .apiKeyPrefix(apiKeyPrefix)
+                        .apiKeyHash(passwordEncoder.encode(rawKey))
+                        .build());
         User user = User.builder()
                 .username(request.getUsername())
                 .email(request.getEmail())
