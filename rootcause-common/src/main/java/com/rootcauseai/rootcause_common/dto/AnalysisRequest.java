@@ -19,4 +19,6 @@ public class AnalysisRequest {
     private String stackTrace;
     private String severity;
     private String traceId;
+    private java.util.UUID tenantId;
+    private java.util.UUID projectId;
 }
