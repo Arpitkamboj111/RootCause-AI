@@ -17,6 +17,8 @@ import lombok.NoArgsConstructor;
 public class TelemetryResponse {
 
     private Long id;
+    private java.util.UUID tenantId;
+    private java.util.UUID projectId;
 
     private String serviceName;
 
