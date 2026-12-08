@@ -15,4 +15,7 @@ public class RegisterResponse {
     private String email;
     private String role;
     private boolean enabled;
+    private java.util.UUID tenantId;
+    private java.util.UUID defaultProjectId;
+    private String projectApiKey;
 }
