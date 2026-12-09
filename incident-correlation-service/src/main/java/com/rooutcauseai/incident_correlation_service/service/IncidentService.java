@@ -28,6 +28,7 @@ import com.rooutcauseai.incident_correlation_service.repository.IncidentReposito
 
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
+import com.rootcauseai.rootcause_common.security.TenantContext;
 
 @Service
 @RequiredArgsConstructor
@@ -41,14 +42,16 @@ public class IncidentService {
     @Transactional
     public Incident createIncident(CreateIncidentRequest request) {
 
-        if (incidentRepository.existsByIncidentKey(
-                request.getIncidentKey())) {
+        if (incidentRepository.existsByIncidentKeyAndTenantIdAndProjectId(
+                request.getIncidentKey(), TenantContext.tenantId(), TenantContext.projectId())) {
             throw new IllegalArgumentException(
                     "Incident key already exists: "
                             + request.getIncidentKey());
         }
 
         Incident incident = Incident.builder()
+                .tenantId(TenantContext.tenantId())
+                .projectId(TenantContext.projectId())
                 .incidentKey(request.getIncidentKey())
                 .title(request.getTitle())
                 .description(request.getDescription())
@@ -63,13 +66,13 @@ public class IncidentService {
     }
 
     public Incident getIncidentById(Long id) {
-        return incidentRepository.findById(id)
+        return incidentRepository.findByIdAndTenantIdAndProjectId(id, TenantContext.tenantId(), TenantContext.projectId())
                 .orElseThrow(() -> new IncidentNotFoundException(
                         "Incident not found with ID: " + id));
     }
 
     public Page<Incident> getAllIncidents(Pageable pageable) {
-        return incidentRepository.findAll(pageable);
+        return incidentRepository.findByTenantIdAndProjectId(TenantContext.tenantId(), TenantContext.projectId(), pageable);
     }
 
     @Transactional
@@ -156,6 +159,8 @@ public class IncidentService {
         if (incident == null) {
 
             incident = Incident.builder()
+                    .tenantId(telemetry.getTenantId())
+                    .projectId(telemetry.getProjectId())
                     .incidentKey("INC-" + UUID.randomUUID())
                     .title(serviceName)
                     .description(telemetry.getMessage())
@@ -235,7 +240,8 @@ public class IncidentService {
                             telemetry.getSeverity() == null
                                     ? "MEDIUM"
                                     : telemetry.getSeverity().name(),
-                            traceId);
+                            traceId,
+                            telemetry.getTenantId(), telemetry.getProjectId());
 
                     aiAnalysisClient.analyzeIncident(analysisRequest);
 
