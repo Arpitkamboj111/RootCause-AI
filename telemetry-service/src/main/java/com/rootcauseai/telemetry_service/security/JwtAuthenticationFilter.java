@@ -18,6 +18,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import com.rootcauseai.rootcause_common.security.TenantContext;
+import java.util.UUID;
+
+import com.rootcauseai.telemetry_service.repository.ProjectRepository;
+import com.rootcauseai.telemetry_service.repository.UserRepository;
 
 @Component
 @RequiredArgsConstructor
@@ -25,6 +30,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsService userDetailsService;
+    private final UserRepository userRepository;
+    private final ProjectRepository projectRepository;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -38,26 +45,49 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        final String authHeader = request.getHeader("Authorization");
-
-        // Check whether the request contains a Bearer token.
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        final String token = authHeader.substring(7);
-
         try {
-            String username = jwtUtil.extractUsername(token);
+            final String authHeader = request.getHeader("Authorization");
 
-            if (username != null
-                    && SecurityContextHolder.getContext()
-                            .getAuthentication() == null) {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                filterChain.doFilter(request, response);
+                return;
+            }
 
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+            final String token = authHeader.substring(7);
 
-                if (jwtUtil.isTokenValid(token, userDetails)) {
+            try {
+                String username = jwtUtil.extractUsername(token);
+
+                if (username != null &&
+                        SecurityContextHolder.getContext().getAuthentication() == null) {
+
+                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+
+                    if (!jwtUtil.isTokenValid(token, userDetails)) {
+                        throw new IllegalArgumentException("Invalid JWT");
+                    }
+
+                    var claims = jwtUtil.getClaims(token);
+
+                    var user = userRepository.findByUsername(username)
+                            .orElseThrow(() -> new IllegalArgumentException("Invalid user"));
+
+                    UUID tokenTenant = UUID.fromString(
+                            claims.get("tenantId", String.class));
+
+                    UUID tokenProject = UUID.fromString(
+                            claims.get("projectId", String.class));
+
+                    if (!user.getTenant().getId().equals(tokenTenant)
+                            || !"ACTIVE".equals(user.getTenant().getStatus())) {
+                        throw new IllegalArgumentException("Invalid tenant");
+                    }
+
+                    projectRepository.findByIdAndTenant_Id(tokenProject, tokenTenant)
+                            .filter(p -> "ACTIVE".equals(p.getStatus()))
+                            .orElseThrow(() -> new IllegalArgumentException("Invalid project"));
+
+                    TenantContext.set(tokenTenant, tokenProject);
 
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userDetails,
@@ -71,25 +101,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext()
                             .setAuthentication(authentication);
                 }
+
+            } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+
+                SecurityContextHolder.clearContext();
+
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json");
+                response.getWriter().write(
+                        "{\"status\":401,\"message\":\"Invalid or expired JWT token\"}");
+                return;
             }
 
-        } catch (JwtException | IllegalArgumentException ex) {
-            SecurityContextHolder.clearContext();
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-            response.getWriter().write(
-                    "{\"status\":401,\"message\":\"Invalid or expired JWT token\"}");
-            return;
+            filterChain.doFilter(request, response);
 
-        } catch (UsernameNotFoundException ex) {
-            SecurityContextHolder.clearContext();
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-            response.getWriter().write(
-                    "{\"status\":401,\"message\":\"Invalid or expired JWT token\"}");
-            return;
+        } finally {
+            TenantContext.clear();
         }
-
-        filterChain.doFilter(request, response);
     }
 }
