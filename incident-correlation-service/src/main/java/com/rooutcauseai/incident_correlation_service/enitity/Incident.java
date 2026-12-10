@@ -1,6 +1,7 @@
 package com.rooutcauseai.incident_correlation_service.enitity;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -15,19 +16,25 @@ import lombok.*;
 @Table(name = "incidents", indexes = {
         @Index(name = "idx_incident_status", columnList = "status"),
         @Index(name = "idx_incident_severity", columnList = "severity"),
-        @Index(name = "idx_incident_detected_at", columnList = "detected_at")
-})
-@Data 
-@Builder 
+        @Index(name = "idx_incident_detected_at", columnList = "detected_at"),
+        @Index(name = "idx_incident_tenant_project", columnList = "tenant_id, project_id")
+}, uniqueConstraints = @UniqueConstraint(name = "uk_incident_tenant_project_key", columnNames = { "tenant_id",
+        "project_id", "incident_key" }))
+@Data
+@Builder
 @NoArgsConstructor
-@AllArgsConstructor 
+@AllArgsConstructor
 public class Incident {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Column(name = "tenant_id", nullable = false)
+    private UUID tenantId;
+    @Column(name = "project_id", nullable = false)
+    private UUID projectId;
 
-    @Column(name = "incident_key", nullable = false, unique = true, length = 100)
+    @Column(name = "incident_key", nullable = false, length = 100)
     private String incidentKey;
 
     @Column(nullable = false, length = 200)
