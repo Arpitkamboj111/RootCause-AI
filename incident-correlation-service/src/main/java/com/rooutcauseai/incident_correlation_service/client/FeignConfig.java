@@ -9,6 +9,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import feign.RequestInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
+import com.rootcauseai.rootcause_common.security.TenantContext;
 
 @Configuration
 public class FeignConfig {
@@ -24,6 +25,8 @@ public class FeignConfig {
             requestTemplate.header(
                     "X-INTERNAL-API-KEY",
                     internalApiKey);
+            if (TenantContext.tenantId() != null) requestTemplate.header("X-Tenant-Id", TenantContext.tenantId().toString());
+            if (TenantContext.projectId() != null) requestTemplate.header("X-Project-Id", TenantContext.projectId().toString());
 
             // Forward user JWT and Cookie when available
             ServletRequestAttributes attributes =
