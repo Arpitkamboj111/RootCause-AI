@@ -1,6 +1,7 @@
 package com.rootcauseai.ai_analysis_service.entity;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,52 +10,61 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Index;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-@Entity 
-@Table (name = "incident_analysis")
-@Data 
-@Builder 
-@NoArgsConstructor 
-@AllArgsConstructor 
+@Entity
+@Table(name = "incident_analysis", indexes = {
+        @Index(name = "idx_analysis_tenant_project", columnList = "tenant_id, project_id"),
+        @Index(name = "idx_analysis_trace", columnList = "trace_id") })
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class IncidentAnalysis {
 
-    @Id 
-    @GeneratedValue (strategy = GenerationType.IDENTITY)
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column (nullable = false)
+    @Column(name = "tenant_id", nullable = false)
+    private UUID tenantId;
+    
+    @Column(name = "project_id", nullable = false)
+    private UUID projectId;
+
+    @Column(nullable = false)
     private String serviceName;
 
-    @Column (nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String errorMessage;
 
-    @Column (columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String stackTrace;
 
     private String severity;
 
     private String traceId;
 
-    @Column (columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String probableRootCause;
 
-    @Column (columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String evidence;
 
-    @Column (columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String suggestedFix;
 
-    @Column (nullable = false)
+    @Column(nullable = false)
     private String status;
 
-    @Column (nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @PrePersist 
+    @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();
 
