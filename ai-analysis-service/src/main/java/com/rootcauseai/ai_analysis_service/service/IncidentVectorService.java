@@ -3,6 +3,7 @@ package com.rootcauseai.ai_analysis_service.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -24,7 +25,9 @@ public class IncidentVectorService {
                         String stackTrace,
                         String rootCause,
                         String evidence,
-                        String suggestedFix) {
+                        String suggestedFix,
+                        UUID tenantId,
+                        UUID projectId) {
 
                 String content = """
                                 Incident ID: %s
@@ -47,12 +50,14 @@ public class IncidentVectorService {
                                 content,
                                 Map.of(
                                                 "incidentId", incidentId,
-                                                "serviceName", safe(serviceName)));
+                                                "serviceName", safe(serviceName),
+                                                "tenantId", tenantId.toString(),
+                                                "projectId", projectId.toString()));
 
                 vectorStore.add(List.of(document));
         }
 
-        public List<Document> findSimilarIncidents(String query, int topK) {
+        public List<Document> findSimilarIncidents(String query, int topK, java.util.UUID tenantId, java.util.UUID projectId) {
 
                 if (query == null || query.isBlank()) {
                         throw new IllegalArgumentException(
@@ -64,11 +69,13 @@ public class IncidentVectorService {
                                         "topK must be between 1 and 20");
                 }
 
+                if (tenantId == null || projectId == null) throw new IllegalArgumentException("Tenant and project are required");
                 return vectorStore.similaritySearch(
                                         SearchRequest.builder()
                                                 .query(query)
                                                 .topK(topK)
                                                 .similarityThreshold(0.70)
+                                                .filterExpression("tenantId == '" + tenantId + "' && projectId == '" + projectId + "'")
                                                 .build());
                                         }
 
