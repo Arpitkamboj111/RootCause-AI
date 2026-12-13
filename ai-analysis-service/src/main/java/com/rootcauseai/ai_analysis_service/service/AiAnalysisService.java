@@ -22,6 +22,7 @@ import com.rootcauseai.rootcause_common.dto.AnalysisRequest;
 import com.rootcauseai.rootcause_common.exception.ResourceNotFoundException;
 
 import lombok.RequiredArgsConstructor;
+import com.rootcauseai.rootcause_common.security.TenantContext;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
@@ -37,6 +38,8 @@ public class AiAnalysisService {
         public AnalysisResponse saveIncident(AnalysisRequest request) {
 
                 IncidentAnalysis incident = IncidentAnalysis.builder()
+                                .tenantId(TenantContext.tenantId() != null ? TenantContext.tenantId() : request.getTenantId())
+                                .projectId(TenantContext.projectId() != null ? TenantContext.projectId() : request.getProjectId())
                                 .serviceName(request.getServiceName())
                                 .errorMessage(request.getErrorMessage())
                                 .stackTrace(request.getStackTrace())
@@ -151,7 +154,7 @@ public class AiAnalysisService {
                                                 saved.getStackTrace(),
                                                 saved.getProbableRootCause(),
                                                 saved.getEvidence(),
-                                                saved.getSuggestedFix());
+                                                saved.getSuggestedFix(), saved.getTenantId(), saved.getProjectId());
 
                                 log.info(
                                                 "Incident {} stored in vector store",
@@ -220,7 +223,7 @@ public class AiAnalysisService {
         }
 
         public AnalysisResponse getIncidentById(Long id) {
-                IncidentAnalysis incident = analysisRepository.findById(id)
+                IncidentAnalysis incident = analysisRepository.findByIdAndTenantIdAndProjectId(id, TenantContext.tenantId(), TenantContext.projectId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
                                                 "Incident not found with ID: " + id));
 
@@ -253,6 +256,7 @@ public class AiAnalysisService {
                 }
 
                 Specification<IncidentAnalysis> spec = (root, query, cb) -> cb.conjunction();
+                spec = spec.and((root, query, cb) -> cb.and(cb.equal(root.get("tenantId"), TenantContext.tenantId()), cb.equal(root.get("projectId"), TenantContext.projectId())));
 
                 if (serviceName != null && !serviceName.isBlank()) {
                         spec = spec.and((root, query, cb) -> cb.equal(
@@ -290,7 +294,7 @@ public class AiAnalysisService {
                                         .findSimilarIncidents(
                                                         safe(request.getErrorMessage()) + "\n"
                                                                         + safe(request.getStackTrace()),
-                                                        3);
+                                                        3, saved.getTenantId(), saved.getProjectId());
 
                         log.info(
                                         "Found {} similar historical incidents for incident ID: {}",
