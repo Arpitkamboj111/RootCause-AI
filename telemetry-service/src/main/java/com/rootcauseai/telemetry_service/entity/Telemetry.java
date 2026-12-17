@@ -53,7 +53,16 @@ public class Telemetry {
     @Column(name = "message", nullable = false, columnDefinition = "TEXT")
     private String message;
 
-    @Column(name = "created_at", nullable = false , updatable = false)
+    @Column(name = "error_type", length = 255)
+    private String errorType;
+
+    @Column(name = "exception_message", columnDefinition = "TEXT")
+    private String exceptionMessage;
+
+    @Column(name = "stack_trace", columnDefinition = "TEXT")
+    private String stackTrace;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     @CreationTimestamp
     private LocalDateTime createdAt;
 
