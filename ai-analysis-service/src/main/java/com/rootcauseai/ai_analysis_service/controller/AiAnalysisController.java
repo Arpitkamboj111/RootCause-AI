@@ -21,6 +21,7 @@ import com.rootcauseai.ai_analysis_service.entity.IncidentAnalysis;
 import com.rootcauseai.ai_analysis_service.service.AiAnalysisService;
 import com.rootcauseai.rootcause_common.dto.AnalysisRequest;
 import com.rootcauseai.rootcause_common.response.ApiResponse;
+import com.rootcauseai.rootcause_common.security.TenantContext;
 import com.rootcauseai.ai_analysis_service.service.IncidentVectorService;
 
 import jakarta.validation.Valid;
@@ -81,7 +82,9 @@ public class AiAnalysisController {
                                         "topK must be between 1 and 20");
                 }
 
-                List<Document> documents = incidentVectorService.findSimilarIncidents(query, topK);
+                var identity = TenantContext.get();
+                if (identity == null || identity.projectId() == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tenant/project context required");
+                List<Document> documents = incidentVectorService.findSimilarIncidents(query, topK, identity.tenantId(), identity.projectId());
 
                 return documents.stream()
                                 .map(document -> new SimilarIncidentResponse(
