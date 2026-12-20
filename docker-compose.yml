@@ -21,6 +21,7 @@ services:
       INCIDENT_SERVICE_URL: http://incident-correlation-service:8092
       OTLP_API_KEY: ${OTLP_API_KEY}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
     restart: unless-stopped
     networks:
       - rootcause-network
@@ -40,6 +41,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: postgres
       TELEMETRY_SERVICE_URL: http://telemetry-service:8091
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
       AI_ANALYSIS_SERVICE_URL: http://ai-analysis-service:8093
     restart: unless-stopped
     networks:
@@ -60,6 +62,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: postgres
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
     restart: unless-stopped
     networks:
       - rootcause-network
