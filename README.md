@@ -74,6 +74,28 @@ External Spring Boot Applications
       RootCause AI Dashboard
 ```
 
+## Multi-Tenant Architecture
+
+RootCause AI supports a multi-tenant architecture that allows multiple organizations to use the platform independently.
+
+### Tenant & Project Management
+
+- **Tenant:** Represents an organization or workspace registered on RootCause AI.
+- **Project:** Represents an application or service monitored within a tenant.
+- Each tenant can create and manage multiple projects.
+- Each project receives a unique API key for secure telemetry ingestion.
+- Users are associated with their respective tenant and assigned roles.
+
+### Data Isolation & Security
+
+- Tenant and project identities are established through authenticated JWT tokens or verified project API keys.
+- Telemetry ingestion is authenticated using project-specific API keys.
+- Internal microservice communication uses authenticated service-to-service requests with tenant and project context propagation.
+- Telemetry, incidents, and AI analysis are scoped by tenant and project.
+- Historical incident retrieval and vector similarity searches apply tenant and project-level filtering to prevent cross-tenant data access.
+
+This architecture ensures that each organization can independently monitor its applications while maintaining data isolation and secure access.
+
 ---
 
 ## Getting Started
