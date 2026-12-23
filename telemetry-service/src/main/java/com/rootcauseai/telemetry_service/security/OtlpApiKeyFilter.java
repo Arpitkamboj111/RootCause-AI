@@ -60,9 +60,9 @@ public class OtlpApiKeyFilter extends OncePerRequestFilter {
 
             // Find project using prefix
             Project project = projectRepository
-                    .findByApiKeyPrefixAndStatus(prefix, "ACTIVE")
-                    .filter(p -> passwordEncoder.matches(apiKey, p.getApiKeyHash()))
-                    .orElse(null);
+                .findByApiKeyPrefixAndStatusWithTenant(prefix, "ACTIVE")
+                .filter(p -> passwordEncoder.matches(apiKey, p.getApiKeyHash()))
+                .orElse(null);
 
             if (project == null) {
                 unauthorized(response);
