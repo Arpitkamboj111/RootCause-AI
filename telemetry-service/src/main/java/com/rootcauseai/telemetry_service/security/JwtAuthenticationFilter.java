@@ -35,7 +35,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "/v1/traces".equals(request.getServletPath());
+        String path = request.getServletPath();
+        return "/v1/traces".equals(path)
+                || "/api/v1/auth/login".equals(path)
+                || "/api/v1/auth/register".equals(path)
+                || "/api/v1/telemetry/health".equals(path);
     }
 
     @Override
@@ -72,11 +76,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     var user = userRepository.findByUsername(username)
                             .orElseThrow(() -> new IllegalArgumentException("Invalid user"));
 
-                    UUID tokenTenant = UUID.fromString(
-                            claims.get("tenantId", String.class));
-
-                    UUID tokenProject = UUID.fromString(
-                            claims.get("projectId", String.class));
+                    UUID tokenTenant = requiredUuidClaim(
+                            claims.get("tenantId", String.class), "tenantId");
+                    UUID tokenProject = requiredUuidClaim(
+                            claims.get("projectId", String.class), "projectId");
 
                     if (!user.getTenant().getId().equals(tokenTenant)
                             || !"ACTIVE".equals(user.getTenant().getStatus())) {
@@ -117,6 +120,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         } finally {
             TenantContext.clear();
+        }
+    }
+
+    private UUID requiredUuidClaim(String value, String claimName) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Missing " + claimName + " claim");
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid " + claimName + " claim", ex);
         }
     }
 }
