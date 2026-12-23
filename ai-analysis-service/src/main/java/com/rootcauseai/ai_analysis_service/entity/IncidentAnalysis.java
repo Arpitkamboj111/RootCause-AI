@@ -61,6 +61,19 @@ public class IncidentAnalysis {
     @Column(nullable = false)
     private String status;
 
+    @Column(name = "failure_category", length = 40)
+    private String failureCategory;
+
+    @Column(name = "failure_reason", columnDefinition = "TEXT")
+    private String failureReason;
+
+    @Column(name = "next_retry_at")
+    private Instant nextRetryAt;
+
+    @Builder.Default
+    @Column(name = "retry_count", nullable = false, columnDefinition = "integer default 0")
+    private int retryCount = 0;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -69,7 +82,7 @@ public class IncidentAnalysis {
         createdAt = Instant.now();
 
         if (status == null) {
-            status = "RECEIVED";
+            status = "PENDING";
         }
     }
 }

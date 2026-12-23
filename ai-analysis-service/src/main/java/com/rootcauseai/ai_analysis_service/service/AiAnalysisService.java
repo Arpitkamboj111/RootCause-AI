@@ -2,6 +2,9 @@
 package com.rootcauseai.ai_analysis_service.service;
 
 import java.util.List;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 
 import org.springframework.ai.chat.client.ChatClient;
 
@@ -10,13 +13,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 
 import com.rootcauseai.ai_analysis_service.dto.AnalysisResponse;
 import com.rootcauseai.ai_analysis_service.entity.IncidentAnalysis;
-import com.rootcauseai.ai_analysis_service.exception.AiAnalysisException;
 import com.rootcauseai.ai_analysis_service.repository.AnalysisRepository;
 import com.rootcauseai.rootcause_common.dto.AnalysisRequest;
 import com.rootcauseai.rootcause_common.exception.ResourceNotFoundException;
@@ -33,7 +35,16 @@ public class AiAnalysisService {
         private final AnalysisRepository analysisRepository;
         private final ChatClient chatClient;
         private final IncidentVectorService incidentVectorService;
-        private final RetryTemplate aiAnalysisRetryTemplate;
+        private final GeminiFailureClassifier failureClassifier = new GeminiFailureClassifier();
+
+        @Value("${analysis.gemini.max-attempts:3}")
+        private int maxGeminiAttempts = 3;
+        @Value("${analysis.retry.daily-quota-delay:PT24H}")
+        private Duration dailyQuotaRetryDelay = Duration.ofHours(24);
+        @Value("${analysis.retry.transient-delay:PT2M}")
+        private Duration transientRetryDelay = Duration.ofMinutes(2);
+        @Value("${analysis.retry.max-scheduled-attempts:5}")
+        private int maxScheduledRetries = 5;
 
         public AnalysisResponse saveIncident(AnalysisRequest request) {
 
@@ -45,35 +56,42 @@ public class AiAnalysisService {
                                 .stackTrace(request.getStackTrace())
                                 .severity(request.getSeverity())
                                 .traceId(request.getTraceId())
-                                .status("RECEIVED")
+                                .status("PENDING")
                                 .build();
 
                 IncidentAnalysis saved = analysisRepository.save(incident);
+                saved.setStatus("IN_PROGRESS");
+                saved = analysisRepository.save(saved);
+                return analyzeSavedIncident(saved, request, 0);
+        }
 
-                // Get historical incident context
-                final String similarIncidentContext = getSimilarIncidentContext(request, saved);
+        public void retryClaimedIncident(Long id, UUID tenantId, UUID projectId) {
+                IncidentAnalysis incident = analysisRepository
+                                .findByIdAndTenantIdAndProjectId(id, tenantId, projectId)
+                                .orElse(null);
+                if (incident == null || !"IN_PROGRESS".equals(incident.getStatus())) {
+                        return;
+                }
+                AnalysisRequest request = new AnalysisRequest(
+                                incident.getServiceName(), incident.getErrorMessage(), incident.getStackTrace(),
+                                incident.getSeverity(), incident.getTraceId(), tenantId, projectId);
+                analyzeSavedIncident(incident, request, incident.getRetryCount());
+        }
 
-                try {
+        private AnalysisResponse analyzeSavedIncident(
+                        IncidentAnalysis saved, AnalysisRequest request, int scheduledRetryCount) {
+                UUID tenantId = saved.getTenantId();
+                UUID projectId = saved.getProjectId();
+                long startedAt = System.currentTimeMillis();
+                String similarIncidentContext = getSimilarIncidentContext(request, saved);
+                String aiResult = null;
+                GeminiFailureClassifier.Failure failure = null;
 
-                        long startTime = System.currentTimeMillis();
-
-                        final Long incidentId = saved.getId();
-
-                        log.info(
-                                        "Starting Gemini analysis for incident ID: {}",
-                                        incidentId);
-
-                        // Retry Gemini API call
-                        String aiResult = aiAnalysisRetryTemplate.execute(context -> {
-
-                                int attempt = context.getRetryCount() + 1;
-
-                                log.info(
-                                                "Gemini analysis attempt {} for incident ID: {}",
-                                                attempt,
-                                                incidentId);
-
-                                return chatClient.prompt()
+                for (int attempt = 1; attempt <= Math.max(1, maxGeminiAttempts); attempt++) {
+                        log.info("Gemini analysis attempt {} for incident {} tenant {} project {} status {}",
+                                        attempt, saved.getId(), tenantId, projectId, saved.getStatus());
+                        try {
+                                aiResult = chatClient.prompt()
                                                 .system("""
                                                                 You are a production incident investigation assistant.
                                                                 Analyze the supplied error and stack trace.
@@ -81,7 +99,6 @@ public class AiAnalysisService {
                                                                 Do not invent facts that are not supported by the evidence.
                                                                 Clearly state uncertainty when evidence is insufficient.
                                                                 Return exactly these three sections:
-
                                                                 ROOT_CAUSE: probable cause and reasoning
                                                                 EVIDENCE: specific evidence from the supplied data
                                                                 SUGGESTED_FIX: actionable troubleshooting or remediation steps
@@ -89,109 +106,105 @@ public class AiAnalysisService {
                                                 .user("""
                                                                 Analyze this production incident using the current incident data
                                                                 and the historical context below.
-
-                                                                Current Incident:
                                                                 Service: %s
                                                                 Severity: %s
                                                                 Trace ID: %s
                                                                 Error: %s
                                                                 Stack trace: %s
-
                                                                 Similar Historical Incidents:
                                                                 %s
-
-                                                                Use historical incidents only as supporting evidence.
-                                                                Do not assume their root causes apply to the current incident.
-                                                                Explain uncertainty when the evidence is insufficient.
-                                                                """
-                                                                .formatted(
-                                                                                safe(request.getServiceName()),
-                                                                                safe(request.getSeverity()),
-                                                                                safe(request.getTraceId()),
-                                                                                safe(request.getErrorMessage()),
-                                                                                safe(request.getStackTrace()),
-                                                                                similarIncidentContext))
-                                                .call()
-                                                .content();
-                        });
-
-                        log.info(
-                                        "Gemini response received for incident ID: {} in {} ms",
-                                        incidentId,
-                                        System.currentTimeMillis() - startTime);
-
-                        // Parse AI response
-                        String rootCause = extractSection(
-                                        aiResult,
-                                        "ROOT_CAUSE:",
-                                        "EVIDENCE:");
-
-                        String evidence = extractSection(
-                                        aiResult,
-                                        "EVIDENCE:",
-                                        "SUGGESTED_FIX:");
-
-                        String suggestedFix = extractSection(
-                                        aiResult,
-                                        "SUGGESTED_FIX:",
-                                        null);
-
-                        // Save AI analysis
-                        saved.setProbableRootCause(rootCause);
-                        saved.setEvidence(evidence);
-                        saved.setSuggestedFix(suggestedFix);
-                        saved.setStatus("ANALYZED");
-
-                        saved = analysisRepository.save(saved);
-
-                        // Store incident in vector database
-                        try {
-
-                                incidentVectorService.storeIncident(
-                                                saved.getId(),
-                                                saved.getServiceName(),
-                                                saved.getErrorMessage(),
-                                                saved.getStackTrace(),
-                                                saved.getProbableRootCause(),
-                                                saved.getEvidence(),
-                                                saved.getSuggestedFix(), saved.getTenantId(), saved.getProjectId());
-
-                                log.info(
-                                                "Incident {} stored in vector store",
-                                                saved.getId());
-
-                        } catch (Exception vectorException) {
-
-                                log.error(
-                                                "Failed to store incident {} in vector store",
-                                                saved.getId(),
-                                                vectorException);
+                                                                Use historical incidents only as supporting evidence. State uncertainty when evidence is insufficient.
+                                                                """.formatted(safe(request.getServiceName()), safe(request.getSeverity()),
+                                                                safe(request.getTraceId()), safe(request.getErrorMessage()),
+                                                                safe(request.getStackTrace()), similarIncidentContext))
+                                                .call().content();
+                                failure = null;
+                                break;
+                        } catch (Exception ex) {
+                                failure = failureClassifier.classify(ex);
+                                log.warn("Gemini failure incident {} tenant {} project {} attempt {} category {} retryable {}: {}",
+                                                saved.getId(), tenantId, projectId, attempt, failure.category(),
+                                                failure.retryable(), failure.reason());
+                                if (!failure.retryable() || attempt >= Math.max(1, maxGeminiAttempts)) {
+                                        break;
+                                }
+                                Duration delay = failure.retryAfter() != null ? failure.retryAfter()
+                                                : Duration.ofSeconds(Math.min(20, 2L << (attempt - 1)));
+                                try {
+                                        Thread.sleep(Math.max(0, delay.toMillis()));
+                                } catch (InterruptedException interrupted) {
+                                        Thread.currentThread().interrupt();
+                                        failure = new GeminiFailureClassifier.Failure(
+                                                        GeminiFailureClassifier.Category.TRANSIENT, true, null,
+                                                        "Gemini retry interrupted");
+                                        break;
+                                }
                         }
-
-                        return AnalysisResponse.builder()
-                                        .id(saved.getId())
-                                        .serviceName(saved.getServiceName())
-                                        .status(saved.getStatus())
-                                        .message("Incident analyzed successfully")
-                                        .probableRootCause(saved.getProbableRootCause())
-                                        .evidence(saved.getEvidence())
-                                        .suggestedFix(saved.getSuggestedFix())
-                                        .build();
-
-                } catch (Exception ex) {
-
-                        log.error(
-                                        "AI analysis failed for incident ID: {}",
-                                        saved.getId(),
-                                        ex);
-
-                        saved.setStatus("ANALYSIS_FAILED");
-                        analysisRepository.save(saved);
-
-                        throw new AiAnalysisException(
-                                        "Incident was saved, but AI analysis failed.",
-                                        ex);
                 }
+
+                if (failure != null) {
+                        Duration retryDelay = switch (failure.category()) {
+                                case DAILY_QUOTA -> dailyQuotaRetryDelay;
+                                case RATE_LIMIT, TRANSIENT -> transientRetryDelay;
+                                case PERMANENT -> null;
+                        };
+                        Instant nextRetry = scheduledRetryCount >= maxScheduledRetries
+                                        || retryDelay == null ? null : Instant.now().plus(retryDelay);
+                        saved.setStatus("FAILED");
+                        saved.setFailureCategory(failure.category().name());
+                        saved.setFailureReason(truncate(failure.reason(), 2000));
+                        saved.setNextRetryAt(nextRetry);
+                        analysisRepository.save(saved);
+                        log.warn("Analysis failed incident {} tenant {} project {} status FAILED category {} nextRetryAt {}",
+                                        saved.getId(), tenantId, projectId, failure.category(), nextRetry);
+                        String message = failure.category() == GeminiFailureClassifier.Category.PERMANENT
+                                        ? "Incident saved; AI analysis failed because the request cannot be retried."
+                                        : "Incident saved; AI analysis is temporarily unavailable."
+                                                        + (nextRetry == null ? " Automatic retries are exhausted." : "");
+                        return response(saved, message);
+                }
+
+                saved.setProbableRootCause(extractSection(aiResult, "ROOT_CAUSE:", "EVIDENCE:"));
+                saved.setEvidence(extractSection(aiResult, "EVIDENCE:", "SUGGESTED_FIX:"));
+                saved.setSuggestedFix(extractSection(aiResult, "SUGGESTED_FIX:", null));
+                saved.setStatus("COMPLETED");
+                saved.setFailureCategory(null);
+                saved.setFailureReason(null);
+                saved.setNextRetryAt(null);
+                saved = analysisRepository.save(saved);
+                try {
+                        incidentVectorService.storeIncident(saved.getId(), saved.getServiceName(),
+                                        saved.getErrorMessage(), saved.getStackTrace(), saved.getProbableRootCause(),
+                                        saved.getEvidence(), saved.getSuggestedFix(), tenantId, projectId);
+                } catch (Exception vectorException) {
+                        log.error("Failed to store completed incident {} in vector store", saved.getId(), vectorException);
+                }
+                log.info("Analysis completed incident {} tenant {} project {} in {} ms",
+                                saved.getId(), tenantId, projectId, System.currentTimeMillis() - startedAt);
+                return response(saved, "Incident analysis completed successfully.");
+        }
+
+        public boolean claimAndRetry(AnalysisRepository.RetryCandidate candidate) {
+                Instant now = Instant.now();
+                int claimed = analysisRepository.claimRetry(candidate.getId(), candidate.getTenantId(),
+                                candidate.getProjectId(), now, maxScheduledRetries);
+                if (claimed != 1) {
+                        return false;
+                }
+                retryClaimedIncident(candidate.getId(), candidate.getTenantId(), candidate.getProjectId());
+                return true;
+        }
+
+        private AnalysisResponse response(IncidentAnalysis incident, String message) {
+                return AnalysisResponse.builder().id(incident.getId()).serviceName(incident.getServiceName())
+                                .status(incident.getStatus()).message(message)
+                                .probableRootCause(incident.getProbableRootCause()).evidence(incident.getEvidence())
+                                .suggestedFix(incident.getSuggestedFix()).build();
+        }
+
+        private String truncate(String text, int maxLength) {
+                if (text == null) return "Gemini analysis failed";
+                return text.length() <= maxLength ? text : text.substring(0, maxLength);
         }
 
         private String safe(String value) {

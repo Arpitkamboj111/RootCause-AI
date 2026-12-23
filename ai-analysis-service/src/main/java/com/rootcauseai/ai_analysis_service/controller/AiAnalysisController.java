@@ -40,8 +40,10 @@ public class AiAnalysisController {
                         @Valid @RequestBody AnalysisRequest request) {
 
                 AnalysisResponse response = aiAnalysisService.saveIncident(request);
-
-                return ResponseEntity.status(HttpStatus.CREATED)
+                HttpStatus responseStatus = "FAILED".equals(response.getStatus())
+                                ? HttpStatus.SERVICE_UNAVAILABLE
+                                : HttpStatus.CREATED;
+                return ResponseEntity.status(responseStatus)
                                 .body(response);
         }
 
