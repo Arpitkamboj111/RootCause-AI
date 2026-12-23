@@ -80,6 +80,7 @@ services:
       TELEMETRY_SERVICE_URL: http://telemetry-service:8091
       INCIDENT_SERVICE_URL: http://incident-correlation-service:8092
       AI_ANALYSIS_SERVICE_URL: http://ai-analysis-service:8093
+      JWT_SECRET: ${JWT_SECRET}
     depends_on:
       - telemetry-service
       - incident-correlation-service
