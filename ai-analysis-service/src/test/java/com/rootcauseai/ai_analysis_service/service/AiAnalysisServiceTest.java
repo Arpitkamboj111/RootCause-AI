@@ -119,6 +119,12 @@ class AiAnalysisServiceTest {
     }
 
     private AnalysisRequest request() {
-        return new AnalysisRequest("service", "error", null, "HIGH", "trace", tenantId, projectId);
+        AnalysisRequest request = new AnalysisRequest();
+        request.setServiceName("service");
+        request.setErrorMessage("error");
+        request.setSeverity("HIGH");
+        request.setTenantId(tenantId);
+        request.setProjectId(projectId);
+        return request;
     }
 }

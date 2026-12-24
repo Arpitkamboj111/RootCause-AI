@@ -1,4 +1,7 @@
+
 package com.rootcauseai.rootcause_common.dto;
+
+import java.util.UUID;
 
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -6,8 +9,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Data
-@AllArgsConstructor 
-@NoArgsConstructor 
+@AllArgsConstructor
+@NoArgsConstructor
 public class AnalysisRequest {
 
     @NotBlank
@@ -16,9 +19,17 @@ public class AnalysisRequest {
     @NotBlank
     private String errorMessage;
 
+    private String errorType;
+
+    private String exceptionMessage;
+
     private String stackTrace;
+
     private String severity;
+
     private String traceId;
-    private java.util.UUID tenantId;
-    private java.util.UUID projectId;
+
+    private UUID tenantId;
+
+    private UUID projectId;
 }

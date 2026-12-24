@@ -66,13 +66,15 @@ public class IncidentService {
     }
 
     public Incident getIncidentById(Long id) {
-        return incidentRepository.findByIdAndTenantIdAndProjectId(id, TenantContext.tenantId(), TenantContext.projectId())
+        return incidentRepository
+                .findByIdAndTenantIdAndProjectId(id, TenantContext.tenantId(), TenantContext.projectId())
                 .orElseThrow(() -> new IncidentNotFoundException(
                         "Incident not found with ID: " + id));
     }
 
     public Page<Incident> getAllIncidents(Pageable pageable) {
-        return incidentRepository.findByTenantIdAndProjectId(TenantContext.tenantId(), TenantContext.projectId(), pageable);
+        return incidentRepository.findByTenantIdAndProjectId(TenantContext.tenantId(), TenantContext.projectId(),
+                pageable);
     }
 
     @Transactional
@@ -236,12 +238,15 @@ public class IncidentService {
                     AnalysisRequest analysisRequest = new AnalysisRequest(
                             serviceName,
                             errorMessage,
-                            null, // Stack trace: available hone par pass karenge
+                            telemetry.getErrorType(),
+                            telemetry.getExceptionMessage(),
+                            telemetry.getStackTrace(),
                             telemetry.getSeverity() == null
                                     ? "MEDIUM"
                                     : telemetry.getSeverity().name(),
                             traceId,
-                            telemetry.getTenantId(), telemetry.getProjectId());
+                            telemetry.getTenantId(),
+                            telemetry.getProjectId());
 
                     aiAnalysisClient.analyzeIncident(analysisRequest);
 
@@ -251,7 +256,6 @@ public class IncidentService {
                 }
 
             } catch (Exception e) {
-                // AI failure se incident processing fail nahi honi chahiye
                 System.err.println(
                         "AI analysis failed for incident ID: "
                                 + incident.getId()
